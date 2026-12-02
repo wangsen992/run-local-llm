@@ -21,17 +21,40 @@ from pathlib import Path
 from llm_local.podman import Podman
 import logging
 from llm_local.utils import random_string_gen
+from llm_local.pi_agent_base import create_agent_dir, has_connection
 
 logger = logging.getLogger(__name__)
 
-if __name__ == "__main__":
-
+def build_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", help="hostname")
     parser.add_argument("--port", help="port")
     parser.add_argument("--agent-dir", help="agent_dir") 
-    parser.add_argument("--env", nargs="+", help="env vars")
+    parser.add_argument("--clone", help="clone") 
+    parser.add_argument("--overwrite", help="overwrite", type=bool,
+                        default=False) 
+    parser.add_argument("--env", nargs="+", help="env vars", default=[])
     args = parser.parse_args()
+    return args
+
+if __name__ == "__main__":
+
+    args = build_args()
+
+    # by having an independent create_agent_dir function, we can prepare the pi
+    # directory locally first, then simply call the pi apps without worrying
+    # about constructing the pi dir inside the container
+    agent_dir = create_agent_dir(
+                agent_dir=args.agent_dir,
+                overwrite=args.overwrite,
+                hostname=args.host,
+                port=args.port,
+                clone=args.clone
+                )
+    if not has_connection(agent_dir/".pi"):
+        error_msg = f"Existing {agent_dir} doesn't work. "
+        logger.error(error_msg)
+        raise ValueError(error_msg)
 
     # Image readiness
     image_name = "localhost/pi-agent:dev"
@@ -49,31 +72,26 @@ if __name__ == "__main__":
                 containerfile=container_path / "Containerfile"
                 )
 
-    # run a pi agent to test
-    # here we are only mapping the agent_dir, we don't do checks or creation.
-    # That will be handled by the py_agent_base code
-    if args.agent_dir is None:
-        agent_dir = Path(f"./tmp_agents/pi-{random_string_gen(6)}").resolve()
-    else:
-        agent_dir = Path(args.agent_dir).resolve()
-    if not agent_dir.exists():
-        agent_dir.mkdir(parents=True)
-
-    pod_agent_dir = Path("/workspace")
+    # prepare mounts
+    pod_agent_dir = Path("/workspace/agent")
     mounts = [f"{agent_dir.as_posix()}:{pod_agent_dir.as_posix()}"]
+
+    # prepare envs
     envs = {}
-    if args.host is None:
-        if "genai" in args.agent_dir:
-            envs["PURDUE_RCAC_GENAI_APIKEY"] =  os.environ["PURDUE_RCAC_GENAI_APIKEY"]
+    for e in args.env:
+        k, v = e.split("=")
+        envs[k] = v
+    local_envs = os.environ.copy()
+    for k,v in local_envs.items():
+        if k.startswith("LLM_LOCAL"):
+            envs[k] = v
+
     kv = {}
     prog = [
             "python", "-m", "llm_local.pi_tui",
             "--agent-dir", pod_agent_dir.as_posix()
             ]
-    if args.host is not None and args.port is not None:
-        # forward the inference server location to the pi agent in the
-        # container (reachable via the Slurm/host network, no -p needed)
-        prog.extend(["--host", args.host, "--port", args.port])
+    envs["PI_CODING_AGENT_DIR"]=(pod_agent_dir/".pi").as_posix()
     podman.run(
             image=image_name,
             prog=prog,
