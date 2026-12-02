@@ -25,3 +25,12 @@ with `npm`, which can be installed with `conda`
 8. Run pi coding agent with `PI_CODING_AGENT=./pi pi`, and you should be ready
    to go.
 
+## Common agent start scienarios
+1. When you have the hostname and port number to an accessible server
+2. When there is a pi directory has is already configured and you just want to
+   use it
+3. When you want to overwrite the existing pi directory model setup, you have
+   either a live server or a preset models.json file you want to use
+
+## Useful Env Vars
+`PURDUE_RCAC_GENAI_APIKEY`: API Key for Purdue RCAC GenAI Studio
