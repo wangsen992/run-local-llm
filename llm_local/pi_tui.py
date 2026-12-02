@@ -8,6 +8,17 @@ from llm_local.pi_agent_base import PiAgentBase
 
 logger = logging.getLogger(__name__)
 
+def build_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", help="hostname")
+    parser.add_argument("--port", help="port")
+    parser.add_argument("--agent-dir", help="agent_dir") 
+    parser.add_argument("--clone", help="clone") 
+    parser.add_argument("--overwrite", help="overwrite", type=bool,
+                        default=False) 
+    args = parser.parse_args()
+    return args
+
 class PiTuiAgent(PiAgentBase):
 
     def run_tui(self):
@@ -17,13 +28,11 @@ class PiTuiAgent(PiAgentBase):
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--host", help="hostname")
-    parser.add_argument("--port", help="port")
-    parser.add_argument("--agent-dir", help="agent_dir") 
-    args = parser.parse_args()
+    args = build_args()
     pi = PiTuiAgent(
             agent_dir=args.agent_dir,
             hostname=args.host,
-            port=args.port)
+            port=args.port,
+            clone=args.clone,
+            overwrite=args.overwrite)
     pi.run_tui()

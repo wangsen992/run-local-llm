@@ -1,3 +1,4 @@
+import shutil
 import os
 import json
 import jinja2
@@ -36,55 +37,68 @@ class PiAgentBase:
     agent, so its history will be recovered.
     """
 
-    def __init__(self, agent_dir=None, overwrite=False, hostname=None, port=None,  **kwargs):
+    def __init__(
+            self, 
+            agent_dir=None, 
+            overwrite=False, 
+            hostname=None, 
+            port=None,  
+            clone=None,
+            **kwargs
+            ):
 
+        # agent_dir must be resolved, even if not supplied
         if agent_dir is None:
             agent_dir = f"./tmp_agents/pi-{random_string_gen(6)}"
         self.agent_dir = Path(agent_dir).resolve()
+        # use .pi so it's more straightforward to clone system .pi 
+        self.pi_coding_agent_dir: Path = Path(self.agent_dir/".pi")
+        self.models_json_path = self.pi_coding_agent_dir/"models.json"
+        self.workspace_dir: Path = Path(self.agent_dir/"workspace")
 
         # [x] init when agent_dir is not present
+        # when agent dir is not there, create with either host port or clone
         if not self.agent_dir.exists():
             self.agent_dir.mkdir(parents=True)
-            self.pi_coding_agent_dir: Path = Path(self.agent_dir/"pi")
             self.pi_coding_agent_dir.mkdir(parents=True)
-            self.workspace_dir: Path = Path(self.agent_dir/"workspace")
             self.workspace_dir.mkdir(parents=True)
 
             # write models.json
-            if hostname is None or port is None:
-                raise ValueError("hostname and port must be provided")
-            models_json_str = create_models_json_from_host_n_port(hostname, port)
-            with open(self.pi_coding_agent_dir/"models.json", 'w') as f:
-                f.write(models_json_str)
+            self._write_models_json(hostname, port, clone)
 
-            if self._has_connection():
-                logger.info("Pi Agent established good connection")
+        elif self.agent_dir.exists() and overwrite == True:
+            self.models_json_path.unlink(missing_ok=True)
+            self.pi_coding_agent_dir.mkdir(exist_ok=True, parents=True)
+            self._write_models_json(hostname, port, clone)
 
-        else:
-            # check if directory structure is correct
-            self.pi_coding_agent_dir: Path = Path(self.agent_dir/"pi")
-            if not self.pi_coding_agent_dir.exists():
-                self.pi_coding_agent_dir.mkdir(parents=True)
-                # write models.json
-                if hostname is None or port is None:
-                    raise ValueError("hostname and port must be provided")
-                models_json_str = create_models_json_from_host_n_port(hostname, port)
-                with open(self.pi_coding_agent_dir/"models.json", 'w') as f:
-                    f.write(models_json_str)
 
-            if not (self.pi_coding_agent_dir / "models.json").exists():
+        elif self.agent_dir.exists() and overwrite == False:
+            if not self.models_json_path.exists():
                 raise FileNotFoundError(f"No models.json in {self.pi_coding_agent_dir}")
-            self.workspace_dir: Path = Path(self.agent_dir/"workspace")
             if not self.workspace_dir.exists():
                 self.workspace_dir.mkdir(parents=True)
 
-            if self._has_connection():
-                logger.info("Pi Agent established good connection")
-            else:
-                error_msg = f"Existing {agent_dir} doesn't work. "
-                logger.error(error_msg)
-                raise ValueError(error_msg)
+        # check connection
+        if self._has_connection():
+            logger.info("Pi Agent established good connection")
+        else:
+            error_msg = f"Existing {agent_dir} doesn't work. "
+            logger.error(error_msg)
+            raise ValueError(error_msg)
 
+    def _write_models_json(self, host, port, clone):
+        if not (host is None or port is None):
+            models_json_str = create_models_json_from_host_n_port(host, port)
+            with open(self.models_json_path, 'w') as f:
+                f.write(models_json_str)
+        elif clone is not None:
+            clone_agent_dir = Path(clone).resolve()
+            clone_model_json = clone_agent_dir/".pi"/"models.json"
+            assert clone_model_json.exists(), f"{clone_model_json} does not exist"
+            shutil.copy2(clone_model_json,
+                         self.models_json_path)
+        else:
+            raise ValueError("Must provide (host, port), or clone dir")
 
     def _has_connection(self):
         """
