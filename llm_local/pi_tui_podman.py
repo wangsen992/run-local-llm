@@ -66,7 +66,7 @@ if __name__ == "__main__":
     else:
         print(f"podman doesn't have image {image_name}, build it now.")
         fpath = Path(__file__)
-        container_path =fpath.parent.parent / "podman" / "agent"
+        container_path =fpath.parent/ "podman" / "agent"
         podman.build_image(
                 image_name=image_name,
                 build_dir=container_path,
