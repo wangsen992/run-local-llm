@@ -24,8 +24,22 @@ RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 ENV PYTHONUNBUFFERED=1
 
-RUN npm install -g @earendil-works/pi-coding-agent@1.5.2 && \
-    npm cache clean --force
+# Install pi coding agent
+# Use the standalone release so the image build does not resolve Pi's npm dependencies.
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+      arm64) arch=arm64; sha=42805cd5615952fcbbfc9c56b04f8feb84395134952e169a6cdc8d7676975666 ;; \
+      amd64) arch=x64; sha=811c6f2c9e7aaee252b5404252e556fb713aa209c1f7f924226aa77d4ef70cb5 ;; \
+      *) echo 'Unsupported architecture for Pi' >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 -o /tmp/pi.tar.gz \
+      "https://github.com/earendil-works/pi/releases/download/v1.5.2/pi-linux-${arch}.tar.gz"; \
+    echo "$sha  /tmp/pi.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/pi; \
+    tar -xzf /tmp/pi.tar.gz --strip-components=1 -C /opt/pi; \
+    ln -s /opt/pi/pi /usr/local/bin/pi; \
+    rm /tmp/pi.tar.gz; \
+    test "$(pi --version)" = 1.5.2
 
 WORKDIR /workspace
 RUN git clone -b dev/active https://github.com/wangsen992/run-local-llm.git && \
