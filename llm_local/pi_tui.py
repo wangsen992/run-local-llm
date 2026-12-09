@@ -16,15 +16,19 @@ def build_args():
     parser.add_argument("--clone", help="clone") 
     parser.add_argument("--overwrite", help="overwrite", type=bool,
                         default=False) 
+    parser.add_argument("--model", help="model")
     args = parser.parse_args()
     return args
 
 class PiTuiAgent(PiAgentBase):
 
-    def run_tui(self):
+    def run_tui(self,args):
         envs = os.environ.copy()
         envs["PI_CODING_AGENT_DIR"] = self.pi_coding_agent_dir.as_posix()
-        result = subprocess.run("pi", cwd=self.workspace_dir, env=envs)
+        cmd = ["pi"]
+        if args.model:
+            cmd.extend(["--model", args.model])
+        result = subprocess.run(cmd, cwd=self.workspace_dir, env=envs)
 
 if __name__ == "__main__":
 
@@ -35,4 +39,4 @@ if __name__ == "__main__":
             port=args.port,
             clone=args.clone,
             overwrite=args.overwrite)
-    pi.run_tui()
+    pi.run_tui(args=args)

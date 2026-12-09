@@ -33,6 +33,7 @@ def build_args():
     parser.add_argument("--clone", help="clone") 
     parser.add_argument("--overwrite", help="overwrite", type=bool,
                         default=False) 
+    parser.add_argument("--model", help="model")
     parser.add_argument("--env", nargs="+", help="env vars", default=[])
     args = parser.parse_args()
     return args
@@ -91,6 +92,10 @@ if __name__ == "__main__":
             "python", "-m", "llm_local.pi_tui",
             "--agent-dir", pod_agent_dir.as_posix()
             ]
+
+    if args.model:
+        prog.extend(["--model", args.model])
+
     envs["PI_CODING_AGENT_DIR"]=(pod_agent_dir/".pi").as_posix()
     podman.run(
             image=image_name,
