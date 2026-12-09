@@ -36,6 +36,7 @@ def create_agent_dir(
     # use .pi so it's more straightforward to clone system .pi 
     pi_coding_agent_dir: Path = Path(agent_dir/".pi")
     models_json_path = pi_coding_agent_dir/"models.json"
+    auth_json_path = pi_coding_agent_dir/"auth.json"
     workspace_dir: Path = Path(agent_dir/"workspace")
 
     if not agent_dir.exists():
@@ -44,27 +45,43 @@ def create_agent_dir(
         workspace_dir.mkdir(parents=True)
 
         # write models.json
-        write_models_json(models_json_path, hostname, port, clone)
+        write_auth(models_json_path, hostname, port, clone)
 
     elif agent_dir.exists() and overwrite == True:
         models_json_path.unlink(missing_ok=True)
         pi_coding_agent_dir.mkdir(exist_ok=True, parents=True)
-        write_models_json(models_json_path, hostname, port, clone)
+        write_auth(models_json_path, hostname, port, clone)
 
     elif agent_dir.exists() and overwrite == False:
-        if not models_json_path.exists():
-            raise FileNotFoundError(f"No models.json in {pi_coding_agent_dir}")
+        if not (models_json_path.exists() or auth_json_path.exists()):
+            raise FileNotFoundError(f"No models.json or auth.json in {pi_coding_agent_dir}")
         if not workspace_dir.exists():
             workspace_dir.mkdir(parents=True)
 
     return agent_dir
 
-def write_models_json(models_json_path, host, port, clone):
+def write_auth(models_json_path, host, port, clone):
     if not (host is None or port is None):
         write_models_json_with_host_port(models_json_path, host, port)
 
     elif clone is not None:
-        clone_models_json(models_json_path, clone)
+        # Clone auth.json first
+        no_auth=False
+        no_model=False
+        auth_json_path=models_json_path.parent / "auth.json"
+        try:
+            clone_auth_json(auth_json_path, clone)
+        except AssertionError:
+            no_auth = True
+        
+        try:
+            clone_models_json(models_json_path, clone)
+        except AssertionError:
+            no_model = True
+
+        if no_model and no_auth:
+            raise AssertionError("No auth.json and no models.json")
+
     else:
         raise ValueError("Must provide (host, port), or clone dir")
 
@@ -72,6 +89,12 @@ def write_models_json_with_host_port(models_json_path, host, port):
     models_json_str = create_models_json_from_host_n_port(host, port)
     with open(models_json_path, 'w') as f:
         f.write(models_json_str)
+
+def clone_auth_json(auth_json_path, clone):
+    clone_agent_dir = Path(clone).resolve()
+    clone_auth_json = clone_agent_dir/".pi"/"auth.json"
+    assert clone_auth_json.exists(), f"{clone_auth_json} does not exist"
+    shutil.copy2(clone_auth_json, auth_json_path)
 
 def clone_models_json(models_json_path, clone):
     clone_agent_dir = Path(clone).resolve()
